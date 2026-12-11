@@ -1,20 +1,23 @@
 {
   "name": "api-do-zap",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Bot de WhatsApp usando a API oficial da Meta (WhatsApp Cloud API)",
+  "description": "Bot moderador e de postagens para grupos de WhatsApp, com painel web multi-cliente",
   "type": "module",
   "main": "src/index.js",
   "engines": {
-    "node": ">=20.12"
+    "node": ">=22.13"
   },
   "scripts": {
-    "start": "node src/index.js",
-    "dev": "node --watch src/index.js",
-    "test": "node --test"
+    "start": "node --disable-warning=ExperimentalWarning src/index.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch src/index.js",
+    "test": "node --disable-warning=ExperimentalWarning --test"
   },
   "license": "UNLICENSED",
   "dependencies": {
-    "express": "^5.3.0"
+    "baileys": "^7.2.0",
+    "express": "^5.3.0",
+    "pino": "^9.14.0",
+    "qrcode": "^1.5.4"
   }
 }

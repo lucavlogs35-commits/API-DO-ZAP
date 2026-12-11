@@ -1,4 +1,4 @@
-// Logger mínimo em JSON (uma linha por evento), fácil de ler em qualquer plataforma de hospedagem.
+// Logger mínimo em JSON (uma linha por evento).
 
 const LEVELS = { debug: 10, info: 20, warn: 30, error: 40, silent: Infinity };
 
@@ -8,8 +8,7 @@ function serializeError(err) {
     name: err.name,
     message: err.message,
     ...(err.code != null && { code: err.code }),
-    ...(err.status != null && { status: err.status }),
-    ...(err.hint && { hint: err.hint }),
+    ...(err.output?.statusCode != null && { statusCode: err.output.statusCode }),
     stack: err.stack,
   };
 }
@@ -31,11 +30,4 @@ export function createLogger(level = 'info', sink = console) {
   };
 
   return { debug: write('debug'), info: write('info'), warn: write('warn'), error: write('error') };
-}
-
-// Mascara o telefone nos logs (LGPD): 5511987654321 -> 5511****21
-export function maskPhone(phone) {
-  const s = String(phone ?? '');
-  if (s.length <= 6) return '***';
-  return `${s.slice(0, 4)}****${s.slice(-2)}`;
 }

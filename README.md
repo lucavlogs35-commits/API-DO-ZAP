@@ -1,158 +1,109 @@
-# API do Zap: bot de WhatsApp com a API oficial
+# Zap Bot: moderador e postador para grupos de WhatsApp
 
-Bot de atendimento para WhatsApp usando a **WhatsApp Cloud API**, a API oficial da Meta. Feito em Node.js, com uma única dependência (Express).
-
-## Por que a API oficial
-
-| | API oficial (Cloud API) | Bibliotecas não oficiais (Baileys, whatsapp-web.js, etc.) |
-|---|---|---|
-| Risco de banimento por automação | Nenhum: automação é o uso previsto | Alto: viola os Termos do WhatsApp |
-| Estabilidade | Servidores da Meta, sem QR code nem sessão para cair | Quebra quando o WhatsApp Web muda |
-| Botões e listas | Sim, oficiais | Instáveis ou bloqueados |
-| Custo | Cobra por mensagem (veja [Custos](#custos)) | Grátis |
-| Iniciar conversa | Só com template aprovado | Livre |
-| Número | Precisa ser registrado na API | O seu número pessoal |
-
-O número ainda pode ser **restrito por baixa qualidade** (muitos clientes bloqueando ou denunciando) ou por violar as políticas comerciais do WhatsApp. Mande mensagem só para quem pediu e não faça spam.
+Sistema para vender como serviço. Cada cliente cria uma conta no site, conecta um número de WhatsApp e configura o bot pelo painel, que funciona bem no celular.
 
 ## O que o bot faz
 
-- Cumprimenta o cliente pelo nome e mostra um **menu em lista** (Horário, Endereço, Serviços, Atendente).
-- Entende clique em botão, número digitado ("2") e palavras-chave ("qual o horário?"), sem diferenciar acentos nem maiúsculas.
-- Responde cada opção com **botões** de próximo passo (Voltar ao menu / Falar com atendente).
-- **Passa para um humano**: quando o cliente pede um atendente, o bot fica em silêncio por 60 minutos (configurável) ou até o cliente digitar `menu`.
-- Marca as mensagens como lidas.
+**Moderação**, configurada grupo a grupo:
+- **Apaga links**: todos os links, ou só convites de grupo, canais e `wa.me`. Dá para liberar sites específicos (ex.: youtube.com). Pega link sem `http` (`bit.ly/x`, `loja.com.br`) e mensagem editada para incluir link.
+- **Apaga palavrões**: lista padrão com cerca de 50 palavras, mais as palavras que o cliente quiser. Pega as burlas comuns (`p0rr4`, `porraaa`, `p.o.r.r.a`, `p o r r a`) sem bloquear palavras inocentes ("computador" não é barrado por conter "puta").
+- **Advertências**: marca a pessoa no grupo ("⚠️ @fulano, advertência 1/3: links não são permitidos"). Ao atingir o limite, remove do grupo (opcional). Mensagens personalizáveis.
+- Administradores do grupo podem ficar de fora da moderação.
+- Histórico do que foi apagado e de quem foi advertido. O painel tem um botão para zerar as advertências de uma pessoa.
 
-Detalhes técnicos que evitam dor de cabeça em produção:
+**Postagens**, em um ou vários grupos ao mesmo tempo:
+- **Texto**, **lista** numerada, **tabela** alinhada e **enquete** nativa do WhatsApp.
+- Envio **na hora**, **uma vez** em data e hora marcadas, ou **toda semana** nos dias e horário escolhidos (horário de Brasília).
+- Se o número estiver desconectado no horário, a postagem espera e sai quando ele reconectar.
 
-- **Valida a assinatura** (`X-Hub-Signature-256`) de cada webhook: ninguém consegue falsificar mensagens.
-- **Responde 200 na hora** e processa depois, senão a Meta reenvia o evento.
-- **Ignora duplicatas** (a Meta às vezes entrega o mesmo evento duas vezes) e mensagens antigas reentregues depois de uma queda.
-- **Processa em ordem** as mensagens de um mesmo cliente.
-- **Tenta de novo com backoff** em limite de taxa e instabilidade da Meta. Erros definitivos aparecem no log com a explicação em português (ex.: código 131047, janela de 24h expirada).
-- **Uma mensagem por resposta** (texto e botões juntos), para gastar menos.
-- Mascara telefones nos logs (LGPD) e desliga de forma ordenada, sem cortar respostas em andamento.
+**Para você vender:**
+- Cadastro de clientes pelo próprio site, ou criados por você.
+- A primeira conta criada é a **administradora**. Na página **Clientes** você define quantos números cada cliente pode conectar e **bloqueia quem não pagou**: o login cai e os bots dele param na hora. Ao desbloquear, os bots voltam.
+- Cada cliente só vê os próprios números, grupos e postagens.
 
-## Passo a passo
+**Conexão pelo celular:** além do QR code, o cliente pode gerar um **código de 8 dígitos** e digitar no WhatsApp do bot. Não precisa de uma segunda tela.
 
-### 1. Criar o app na Meta
+## ⚠️ Antes de vender: o risco da conexão não oficial
 
-1. Acesse <https://developers.facebook.com>, faça login e clique em **Meus apps → Criar app**.
-2. Escolha o caso de uso do **WhatsApp** (ou o tipo **Empresa**) e vincule a um portfólio empresarial (Business Manager). Se não tiver um, o assistente cria.
-3. No painel do app, abra **WhatsApp → API Setup** (Configuração da API). Ali você encontra:
-   - **Token de acesso temporário** (expira em 24h) → `WHATSAPP_TOKEN`
-   - **Phone number ID** → `WHATSAPP_PHONE_NUMBER_ID`
-   - Um **número de teste** gratuito da Meta. Em "To", adicione o seu WhatsApp pessoal como destinatário de teste (você recebe um código de confirmação).
-4. Em **Configurações do app → Básico**, copie a **Chave secreta do app** → `WHATSAPP_APP_SECRET`.
+A API oficial do WhatsApp **não permite** moderar grupos comuns: ela só funciona em grupos criados pelo próprio bot, com até 8 pessoas, e não apaga mensagens. Por isso este sistema se conecta como o WhatsApp Web, usando a biblioteca [Baileys](https://github.com/WhiskeySockets/Baileys).
 
-### 2. Rodar localmente
+- Isso **vai contra os termos de uso do WhatsApp**, e o número do bot **pode ser banido** a qualquer momento.
+- Deixe isso claro para seus clientes no contrato ou nos termos de uso.
+- Oriente cada cliente a usar um **número dedicado ao bot**, nunca o pessoal ou o principal da empresa.
 
-Requisito: Node.js 20.12 ou mais recente (recomendado 22).
+O sistema já reduz o risco: espaça as ações de cada número (1,5 s + variação aleatória), não fica "online" o tempo todo, não baixa histórico de conversas e não modera mensagens antigas ao reconectar. Mesmo assim, o risco não chega a zero. Comportamentos que costumam levar a banimento: número recém-criado mandando muita mensagem, postagens em massa em muitos grupos ao mesmo tempo e muitos membros denunciando o número.
+
+## Colocando no ar
+
+O bot precisa de um servidor **ligado 24 horas** e de um **disco persistente**, onde ficam o banco de dados e as sessões do WhatsApp. Serviços "serverless" (Vercel, Netlify) **não servem**.
+
+### Opção recomendada: Railway (dá para fazer tudo pelo navegador do celular)
+
+1. Crie uma conta em railway.com com seu GitHub.
+2. **New Project → Deploy from GitHub repo** → escolha este repositório. O Railway detecta o `Dockerfile` sozinho.
+3. Adicione um **Volume** ao serviço com o caminho de montagem (mount path) **`/data`**. Sem isso, o banco é apagado a cada atualização e todos os clientes precisam conectar o WhatsApp de novo.
+4. Em **Variables**, adicione:
+   - `NODE_ENV` = `production`
+   - `APP_NAME` = o nome do seu produto
+   - `ALLOW_SIGNUP` = `true` se qualquer pessoa puder se cadastrar, ou `false` se só você cadastra clientes
+5. Em **Settings → Networking → Generate Domain**, gere o endereço do site. Depois dá para usar um domínio próprio.
+6. Abra o endereço e **crie a sua conta primeiro**: a primeira conta vira a administradora.
+
+Rode **apenas uma cópia** do servidor (1 réplica). Duas cópias com as mesmas sessões derrubam uma à outra.
+
+### Outras opções
+
+Qualquer hospedagem que rode Docker com disco persistente: VPS (Hetzner, Contabo, DigitalOcean, Oracle Cloud), Fly.io, Render (plano pago com disco). Numa VPS:
+
+```bash
+docker build -t zap-bot .
+docker run -d --name zap-bot --restart unless-stopped -p 3000:3000 \
+  -v zapbot-data:/data -e NODE_ENV=production -e APP_NAME="Zap Bot" zap-bot
+```
+
+Coloque um proxy com HTTPS na frente (Caddy ou Nginx com Let's Encrypt).
+
+**Backup:** o único dado importante é a pasta `/data` (arquivo `app.db`). Faça cópias periódicas.
+
+## Como o cliente usa
+
+1. Cria a conta e toca em **Nova conexão**.
+2. Toca em **Gerar código de conexão**, informa o número do bot e digita o código no WhatsApp do bot (**Configurações → Aparelhos conectados → Conectar aparelho → Conectar com número de telefone**). No computador, também dá para escanear o QR code.
+3. Adiciona o número do bot nos grupos e o torna **administrador**. Sem ser admin, o bot não consegue apagar mensagens nem remover pessoas.
+4. Toca em **Atualizar grupos**, entra em cada grupo, liga a moderação e escolhe as regras.
+5. Em **Postagens**, cria e agenda o que quiser enviar.
+
+## Desenvolvimento
+
+Requisito: Node.js 22.13 ou mais recente.
 
 ```bash
 npm install
-cp .env.example .env   # preencha os valores
-npm run dev            # reinicia sozinho quando você edita o código
+cp .env.example .env
+npm run dev     # http://localhost:3000
+npm test        # 41 testes
 ```
-
-### 3. Expor o servidor para a internet
-
-A Meta precisa de uma URL **HTTPS pública**. Para testar, use um túnel:
-
-```bash
-# opção 1: Cloudflare (sem cadastro)
-cloudflared tunnel --url http://localhost:3000
-
-# opção 2: ngrok
-ngrok http 3000
-```
-
-Copie a URL gerada (ex.: `https://abc-123.trycloudflare.com`).
-
-### 4. Cadastrar o webhook
-
-1. No painel do app: **WhatsApp → Configuration** (Configuração).
-2. **Callback URL**: `https://SUA-URL/webhook`
-3. **Verify token**: o mesmo valor de `WHATSAPP_VERIFY_TOKEN` do seu `.env`.
-4. Clique em **Verificar e salvar**. O log do bot mostra `webhook verificado pela Meta`.
-5. Em **Webhook fields**, assine o campo **`messages`**.
-
-### 5. Testar
-
-Mande "oi" do seu WhatsApp para o número de teste. O bot responde com o menu.
-
-## Indo para produção
-
-1. **Token permanente**: em <https://business.facebook.com> → Configurações do negócio → Usuários → **Usuários do sistema** → adicione um usuário Admin, atribua a ele o app e a conta do WhatsApp, e gere um token com as permissões `whatsapp_business_messaging` e `whatsapp_business_management` (validade: nunca expira).
-2. **Número próprio**: em WhatsApp → API Setup → "Adicionar número de telefone". O número precisa receber SMS ou ligação para verificação. Um número já usado no app do WhatsApp precisa ser desconectado antes, a não ser que sua conta tenha acesso ao recurso de coexistência com o app WhatsApp Business.
-3. **Verificação do negócio** no Business Manager: aumenta os limites de envio e libera o nome de exibição.
-4. **Hospedagem com HTTPS**: qualquer serviço que rode Node ou Docker (Render, Railway, Fly.io, uma VPS com Nginx, etc.). Configure as variáveis do `.env.example` no painel da hospedagem e atualize a Callback URL na Meta.
-5. **Mais de uma instância?** As sessões e a lista de duplicatas ficam em memória. Para escalar horizontalmente, troque `src/bot/sessions.js` por uma versão com Redis (mesma interface `get/set/delete`).
-
-Com Docker:
-
-```bash
-docker build -t api-do-zap .
-docker run -p 3000:3000 --env-file .env api-do-zap
-```
-
-## Regras da API oficial
-
-- **Janela de 24 horas**: depois que o cliente manda mensagem, você pode responder livremente por 24h. Passado esse prazo, só com **template aprovado** (o log mostra o erro 131047). O bot já trabalha dentro dessa regra, porque só responde a quem escreveu.
-- **Templates**: para *iniciar* conversas (lembretes, confirmações, promoções), crie e aprove modelos no WhatsApp Manager e use `client.sendTemplate(numero, 'nome_do_template', 'pt_BR')`.
-- **Opt-in**: só envie mensagem ativa para quem autorizou receber.
-- **Limites de envio**: contas novas têm um limite diário de conversas iniciadas pela empresa. Ele sobe sozinho com volume e boa qualidade. Responder clientes não conta para esse limite.
-
-## Custos
-
-A Meta cobra **por mensagem entregue**, com preço diferente por categoria (marketing, utilidade, autenticação, serviço) e por país. Pelas fontes que consultei, desde **1º de outubro de 2026** as respostas de atendimento (mensagens de serviço dentro da janela de 24h) também passaram a ser cobradas, com uma franquia mensal gratuita (1.000 mensagens). As fontes discordam sobre os detalhes, então **confirme na [página oficial de preços](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing)** antes de estimar o orçamento.
-
-Por isso o bot manda cada resposta numa mensagem só (texto e botões juntos) em vez de duas.
-
-## Personalizando
-
-- **Textos, opções do menu e palavras-chave**: `src/bot/content.js`. É o único arquivo que você precisa mexer para adaptar ao seu negócio. Um teste confere se os textos respeitam os limites da Meta (`npm test`).
-- **Lógica da conversa**: `src/bot/handler.js`.
-- **Avisar a equipe quando o cliente pede atendente**: função `onHandoff` em `src/index.js` (e-mail, Slack, painel de atendimento...).
-- **Conectar uma IA** para responder perguntas livres: no `handler.js`, troque o ramo "não entendi" por uma chamada ao modelo.
-
-## Estrutura
 
 ```
 src/
-  index.js            ponto de entrada: monta tudo e sobe o servidor
-  config.js           lê e valida as variáveis de ambiente
-  server.js           rotas do webhook (verificação, assinatura, dedupe, fila)
+  index.js              liga tudo: banco, WhatsApp, agendador e site
+  config.js             variáveis de ambiente
+  db/                   SQLite nativo do Node (esquema e consultas)
   whatsapp/
-    client.js         envio: texto, botões, lista, template, marcar como lida
-    parser.js         transforma o payload da Meta em mensagens simples
-    signature.js      validação HMAC do webhook
-  bot/
-    content.js        textos e menu (edite aqui)
-    handler.js        fluxo da conversa
-    sessions.js       estado da conversa por cliente (memória; troque por Redis se precisar)
-    text.js           normalização de texto
-  utils/              logger, cache com expiração, fila por cliente
-test/                 testes (npm test)
+    manager.js          uma conexão por número: QR, código de pareamento, reconexão, grupos, envio
+    auth-state.js       sessão do WhatsApp salva no banco
+    message-utils.js    texto das mensagens, admins (número e LID), mensagens editadas
+  moderation/           links, palavrões, advertências
+  posts/                formatos (lista, tabela, enquete), horários e agendador
+  web/                  painel: rotas, páginas, login, segurança
+test/                   testes automáticos
 ```
 
-## Erros comuns
+**Segurança:** senhas com scrypt, sessão em cookie HttpOnly, proteção CSRF em todos os formulários, escape automático contra XSS, limite de tentativas de login, cabeçalhos de segurança (CSP) e consultas parametrizadas. Números de membros aparecem mascarados nos logs, e o histórico de moderação é apagado depois de 30 dias.
 
-| Sintoma / código | Causa | Solução |
-|---|---|---|
-| Verificação do webhook falha | Verify token diferente, ou URL sem `/webhook` | Confira `WHATSAPP_VERIFY_TOKEN` e a Callback URL |
-| `assinatura do webhook inválida` no log | App Secret errado | Confira `WHATSAPP_APP_SECRET` |
-| Webhook verificado, mas nenhuma mensagem chega | Campo `messages` não assinado | WhatsApp → Configuration → Webhook fields |
-| 190 | Token expirado (o temporário dura 24h) | Gere outro ou use token de System User |
-| 131030 | Seu número não é destinatário de teste | Adicione em WhatsApp → API Setup |
-| 131047 | Mais de 24h desde a última mensagem do cliente | Use um template aprovado |
-| 131026 | Mensagem não pôde ser entregue | O número pode não ter WhatsApp |
-| 130429 / 131056 | Limite de taxa | O bot já tenta de novo; se persistir, reduza o volume |
+## Próximos passos sugeridos
 
-## Comandos
-
-| Comando | O que faz |
-|---|---|
-| `npm run dev` | Roda com recarga automática |
-| `npm start` | Roda em modo produção |
-| `npm test` | Roda os testes |
+- **Cobrança automática**: planos com Pix e cartão (Mercado Pago ou Stripe) bloqueando e liberando o cliente sozinhos. Hoje isso é feito à mão na página Clientes.
+- Mensagem de boas-vindas para quem entra no grupo.
+- Comandos dentro do grupo para admins (ex.: `!advertencias @fulano`).
+- Envio de imagens nas postagens.
